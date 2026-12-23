@@ -23,13 +23,15 @@ namespace DoomLoader.Doom
 
         public static Song Load(byte[] data, string name)
         {
-            if (data == null || data.Length < 4) return null;
+            if (data == null || data.Length < 16) return null;
+            if (data.Length > Limits.Song) throw new InvalidOperationException("Song is too large: " + name);
             string id = Encoding.ASCII.GetString(data, 0, 4);
             Song s;
             if (id == "MUS\x1A") s = FromMus(data);
             else if (id == "MThd") s = FromMidi(data);
             else return null;
             s.Name = name;
+            s.Length = Math.Max(1.0, Math.Min(Limits.SongSeconds, s.Length)); // a song of no length would loop without end
             return s;
         }
 
@@ -57,6 +59,7 @@ namespace DoomLoader.Doom
                 int musCh = desc & 15;
                 byte ch = (byte)(musCh == 15 ? 9 : musCh >= 9 ? musCh + 1 : musCh);
                 double t = tick / TicksPerSecond;
+                if (t > Limits.SongSeconds || song.Events.Count >= Limits.SongEvents) break;
                 var ev = new MidiEvent { Time = t, Channel = ch };
                 bool emit = true;
 
@@ -98,10 +101,8 @@ namespace DoomLoader.Doom
 
                 if (last)
                 {
-                    long delay = 0;
-                    byte b;
-                    do { b = d[p++]; delay = (delay << 7) | (long)(b & 0x7F); } while ((b & 0x80) != 0 && p < end);
-                    tick += delay;
+                    if (p >= end) break;
+                    tick += ReadVlq(d, ref p, end);
                 }
             }
             song.Length = tick / TicksPerSecond;
@@ -116,36 +117,41 @@ namespace DoomLoader.Doom
         {
             int p = 8;
             int format = U16BE(d, p), tracks = U16BE(d, p + 2), division = U16BE(d, p + 4);
-            p = 8 + (int)U32BE(d, 4);
+            if (division == 0) throw new InvalidOperationException("Damaged MIDI file (no time division).");
+            long next = 8L + U32BE(d, 4);
             if ((division & 0x8000) != 0) throw new NotSupportedException("SMPTE-timed MIDI files are not supported.");
 
             var raw = new List<RawEvent>();
             int order = 0;
-            for (int tr = 0; tr < tracks && p + 8 <= d.Length; tr++)
+            for (int tr = 0; tr < tracks && next + 8 <= d.Length && raw.Count < Limits.SongEvents; tr++)
             {
+                p = (int)next;
                 string cid = Encoding.ASCII.GetString(d, p, 4);
-                int len = (int)U32BE(d, p + 4);
-                int q = p + 8, end = Math.Min(d.Length, q + len);
-                p = end;
+                int q = p + 8, end = (int)Math.Min(d.Length, q + (long)U32BE(d, p + 4)); // always moves on, by 8 at least
+                next = end;
                 if (cid != "MTrk") { tr--; continue; }
                 long tick = 0; int running = 0;
-                while (q < end)
+                while (q < end && raw.Count < Limits.SongEvents)
                 {
-                    tick += ReadVlq(d, ref q);
+                    tick += ReadVlq(d, ref q, end);
+                    if (q >= end) break;
                     int status = d[q];
                     if (status < 0x80) status = running; else q++;
                     if (status == 0xFF)
                     {
-                        int type = d[q++]; int ml = (int)ReadVlq(d, ref q);
+                        if (q + 2 > end) break;
+                        int type = d[q++]; int ml = ReadVlq(d, ref q, end);
+                        if (ml > end - q) break;
                         if (type == 0x51 && ml == 3) raw.Add(new RawEvent { Tick = tick, Order = order++, Status = 0xFF, Tempo = (d[q] << 16) | (d[q + 1] << 8) | d[q + 2] });
                         if (type == 0x2F) { q = end; break; }
                         q += ml;
                     }
-                    else if (status == 0xF0 || status == 0xF7) { int sl = (int)ReadVlq(d, ref q); q += sl; }
+                    else if (status == 0xF0 || status == 0xF7) { int sl = ReadVlq(d, ref q, end); if (sl > end - q) break; q += sl; }
                     else
                     {
                         running = status;
                         int hi = status & 0xF0;
+                        if (q + (hi == 0xC0 || hi == 0xD0 ? 1 : 2) > end) break;
                         int d1 = d[q++], d2 = (hi == 0xC0 || hi == 0xD0) ? 0 : d[q++];
                         raw.Add(new RawEvent { Tick = tick, Order = order++, Status = status, D1 = d1, D2 = d2 });
                     }
@@ -160,6 +166,7 @@ namespace DoomLoader.Doom
             foreach (var r in raw)
             {
                 time += (r.Tick - lastTick) * secPerTick; lastTick = r.Tick;
+                if (time > Limits.SongSeconds) break;
                 if (r.Status == 0xFF) { secPerTick = r.Tempo / 1e6 / division; continue; }
                 var ev = new MidiEvent { Time = time, Channel = (byte)(r.Status & 15) };
                 switch (r.Status & 0xF0)
@@ -182,10 +189,16 @@ namespace DoomLoader.Doom
             return song;
         }
 
-        private static long ReadVlq(byte[] d, ref int p)
+        /// <summary>A variable-length number: at most four bytes, as MIDI has it, so never negative.</summary>
+        private static int ReadVlq(byte[] d, ref int p, int end)
         {
-            long v = 0; byte b;
-            do { b = d[p++]; v = (v << 7) | (long)(b & 0x7F); } while ((b & 0x80) != 0 && p < d.Length);
+            int v = 0;
+            for (int i = 0; i < 4 && p < end; i++)
+            {
+                byte b = d[p++];
+                v = (v << 7) | (b & 0x7F);
+                if ((b & 0x80) == 0) break;
+            }
             return v;
         }
 

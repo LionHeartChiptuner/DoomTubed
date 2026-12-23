@@ -74,6 +74,7 @@ namespace DoomLoader.Doom
 
         public SoundFont(string path)
         {
+            if (new FileInfo(path).Length > Limits.SoundFont) throw new InvalidOperationException("SoundFont is too large (over " + (Limits.SoundFont >> 20) + " MB): " + path);
             var d = File.ReadAllBytes(path);
             if (d.Length < 12 || Ascii(d, 0) != "RIFF" || Ascii(d, 8) != "sfbk") throw new InvalidOperationException("Not a SoundFont 2 file: " + path);
 
@@ -83,14 +84,14 @@ namespace DoomLoader.Doom
             int p = 12;
             while (p + 8 <= d.Length)
             {
-                string id = Ascii(d, p); int len = BitConverter.ToInt32(d, p + 4); int body = p + 8;
-                if (id == "LIST")
+                string id = Ascii(d, p); int body = p + 8; int len = ChunkLength(d, p + 4, d.Length - body);
+                if (id == "LIST" && len >= 4)
                 {
                     string type = Ascii(d, body);
                     int q = body + 4, end = body + len;
                     while (q + 8 <= end)
                     {
-                        string cid = Ascii(d, q); int clen = BitConverter.ToInt32(d, q + 4); int cb = q + 8;
+                        string cid = Ascii(d, q); int cb = q + 8; int clen = ChunkLength(d, q + 4, end - cb);
                         if (type == "sdta" && cid == "smpl") { smplOff = cb; smplLen = clen; }
                         else if (type == "pdta")
                         {
@@ -113,6 +114,7 @@ namespace DoomLoader.Doom
             }
             if (smplOff < 0 || phdr == null || shdr == null || inst == null) throw new InvalidOperationException("SoundFont is missing required chunks: " + path);
 
+            if (smplLen < 2) throw new InvalidOperationException("SoundFont has no samples: " + path);
             Samples = new float[smplLen / 2];
             for (int i = 0; i < Samples.Length; i++) Samples[i] = BitConverter.ToInt16(d, smplOff + i * 2) / 32768f;
 
@@ -126,13 +128,14 @@ namespace DoomLoader.Doom
                 });
 
             // Instruments (last record is the EOI terminator).
-            int instCount = inst.Length / 22;
+            // Zones are counted by 16-bit numbers that only go up, so a level has 65536 at most; a file that says more is damaged.
+            int instCount = Math.Min(65537, inst.Length / 22), left = 65536;
             for (int i = 0; i + 1 < instCount; i++)
             {
                 var ins = new SfInstrument { Name = Name(inst, i * 22, 20) };
                 int b0 = BitConverter.ToUInt16(inst, i * 22 + 20), b1 = BitConverter.ToUInt16(inst, (i + 1) * 22 + 20);
                 SfZone global = null;
-                for (int b = b0; b < b1; b++)
+                for (int b = b0; b < b1 && left-- > 0; b++)
                 {
                     var z = ReadZone(ibag, igen, b, global, true);
                     if (z == null) continue;
@@ -145,14 +148,15 @@ namespace DoomLoader.Doom
                 Instruments.Add(ins);
             }
 
-            int presetCount = phdr.Length / 38;
+            int presetCount = Math.Min(65537, phdr.Length / 38);
+            left = 65536;
             for (int i = 0; i + 1 < presetCount; i++)
             {
                 int o = i * 38;
                 var pr = new SfPreset { Name = Name(phdr, o, 20), Program = BitConverter.ToUInt16(phdr, o + 20), Bank = BitConverter.ToUInt16(phdr, o + 22) };
                 int b0 = BitConverter.ToUInt16(phdr, o + 24), b1 = BitConverter.ToUInt16(phdr, o + 38 + 24);
                 SfZone global = null;
-                for (int b = b0; b < b1; b++)
+                for (int b = b0; b < b1 && left-- > 0; b++)
                 {
                     var z = ReadZone(pbag, pgen, b, global, false);
                     if (z == null) continue;
@@ -173,7 +177,7 @@ namespace DoomLoader.Doom
         private static SfZone ReadZone(byte[] bag, byte[] gen, int b, SfZone global, bool instrumentLevel)
         {
             if (bag == null || gen == null || (b + 1) * 4 + 2 > bag.Length) return null;
-            int g0 = BitConverter.ToUInt16(bag, b * 4), g1 = BitConverter.ToUInt16(bag, (b + 1) * 4);
+            int g0 = BitConverter.ToUInt16(bag, b * 4), g1 = Math.Min(g0 + 256, BitConverter.ToUInt16(bag, (b + 1) * 4)); // a zone has each generator once
             short[] gens;
             if (instrumentLevel) gens = Gen.Defaults();
             else { gens = new short[Gen.Count]; gens[Gen.KeyRange] = 127 << 8; gens[Gen.VelRange] = 127 << 8; }
@@ -205,6 +209,9 @@ namespace DoomLoader.Doom
             if (_byBankProgram.TryGetValue(0, out p)) return p;         // piano
             return null;
         }
+
+        /// <summary>A RIFF chunk's length, no more than is left.</summary>
+        private static int ChunkLength(byte[] d, int o, int left) { return (int)Math.Min(Math.Max(0, left), BitConverter.ToUInt32(d, o)); }
 
         private static string Ascii(byte[] d, int o) { return Encoding.ASCII.GetString(d, o, 4); }
 

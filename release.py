@@ -3,7 +3,7 @@ r"""Makes DoomTubed's release files in dist\ from the Release build. It uploads 
     dotnet build -c Release
     python release.py --repo OWNER/NAME      the GitHub repository the release will be on
 
-  dist\LionHeartChip-DoomTubed-<version>.zip     attach this to a GitHub release tagged v<version>
+  dist\LionHeartChip-DoomTubed-<version>.zip     attach this to a GitHub release tagged <version>
   dist\lionheartchip.doomtubed.json              the entry for github.com/TimBuckrue/RETUBED-Mods (mods\<ID>.json),
   dist\SUBMIT.txt                                the same values, for that repository's "Submit a mod" form
 Without --repo it makes the zip only. The zip changes with --repo (the manifest names the repository, so RETUBED can
@@ -18,10 +18,14 @@ TUBEKIT, RETUBED, BUILDS = '1.0.0', '0.2.20', ['v200599']   # oldest TubeKit, ol
 INSTALL = 'Put DOOM.WAD or DOOM2.WAD in recompdata\\mods\\BepInEx\\config\\DoomTubed and restart the game.\n'
 
 
+def text(name):
+    return open(os.path.join(HERE, name), encoding='utf-8').read().replace('\r\n', '\n').replace('\n', '\r\n').encode()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--repo', help='OWNER/NAME on GitHub')
-    ap.add_argument('--license', default='none stated', help='as the list shows it, such as GPL-3.0')
+    ap.add_argument('--license', default='GPL-3.0', help='as the list shows it, such as GPL-3.0')
     ap.add_argument('--out', default=os.path.join(HERE, 'dist'))
     a = ap.parse_args()
     if a.repo and not re.match(r'^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$', a.repo):
@@ -46,6 +50,7 @@ def main():
     path = os.path.join(a.out, file)
     with zipfile.ZipFile(path, 'w') as z:
         for name, data in (('manifest.json', (json.dumps(man, indent=2) + '\n').encode()), ('DoomTubed.dll', dll),
+                           ('LICENSE.txt', text('LICENSE')), ('NOTICE.txt', text('NOTICE.txt')),
                            ('INSTALL.txt', INSTALL.replace('\n', '\r\n').encode())):
             i = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
             i.compress_type = zipfile.ZIP_DEFLATED
@@ -57,7 +62,7 @@ def main():
     home = 'https://github.com/' + a.repo
     entry = {'id': GUID, 'kind': 'bepinex', 'name': NAME, 'author': AUTHOR, 'description': description, 'home': home,
              'license': a.license, 'tags': ['levels', 'gameplay'],
-             'versions': [{'version': version, 'url': f'{home}/releases/download/v{version}/{file}', 'file': file,
+             'versions': [{'version': version, 'url': f'{home}/releases/download/{version}/{file}', 'file': file,
                            'size': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'game_builds': BUILDS,
                            'retubed_min': RETUBED, 'dependencies': [{'id': 'retubed.tubekit', 'min_version': TUBEKIT}]}]}
     out = os.path.join(a.out, GUID + '.json')

@@ -34,6 +34,7 @@ namespace DoomLoader.Doom
                 switch (type)
                 {
                     case "IHDR":
+                        if (len < 13) return null;
                         width = BE(d, c); height = BE(d, c + 4); depth = d[c + 8]; color = d[c + 9]; interlace = d[c + 12];
                         break;
                     case "PLTE": plte = Slice(d, c, len); break;
@@ -44,11 +45,20 @@ namespace DoomLoader.Doom
                 if (type == "IEND") break;
                 p = c + len + 4;
             }
-            if (width <= 0 || height <= 0 || width > 8192 || height > 8192) return null;
+            if (width <= 0 || height <= 0 || width > 8192 || height > 8192 || (long)width * height > Limits.ImagePixels) return null;
             int channels;
             switch (color) { case 0: channels = 1; break; case 2: channels = 3; break; case 3: channels = 1; break; case 4: channels = 2; break; case 6: channels = 4; break; default: return null; }
             if (color == 3 && plte == null) return null;
-            if (depth != 8 && depth != 16 && !(depth < 8 && (color == 0 || color == 3))) return null;
+            if (depth != 8 && (depth != 16 || color == 3) && !((depth == 1 || depth == 2 || depth == 4) && (color == 0 || color == 3))) return null;
+
+            // What the picture needs, a filter byte for each row: no more than that is unpacked.
+            long need = 0;
+            for (int pass = 0; pass < (interlace == 0 ? 1 : 7); pass++)
+            {
+                int pw = interlace == 0 ? width : (width - PassX[pass] + StepX[pass] - 1) / StepX[pass], ph = interlace == 0 ? height : (height - PassY[pass] + StepY[pass] - 1) / StepY[pass];
+                if (pw > 0 && ph > 0) need += ph * (1 + ((long)pw * channels * depth + 7) / 8);
+            }
+            if (need > int.MaxValue / 2) return null;
 
             byte[] raw;
             var z = idat.ToArray();
@@ -58,9 +68,10 @@ namespace DoomLoader.Doom
             {
                 var buf = new byte[65536];
                 int n;
-                while ((n = ds.Read(buf, 0, buf.Length)) > 0) ms.Write(buf, 0, n);
+                while (ms.Length < need && (n = ds.Read(buf, 0, buf.Length)) > 0) ms.Write(buf, 0, n);
                 raw = ms.ToArray();
             }
+            if (raw.Length < need) return null;
 
             int bitsPerPixel = channels * depth;
             int bpp = Math.Max(1, bitsPerPixel / 8); // filter step in bytes
@@ -73,7 +84,7 @@ namespace DoomLoader.Doom
             else
             {
                 // Adam7: seven passes over a sparse grid.
-                int[] sx = { 0, 4, 0, 2, 0, 1, 0 }, sy = { 0, 0, 4, 0, 2, 0, 1 }, dx = { 8, 8, 4, 4, 2, 2, 1 }, dy = { 8, 8, 8, 4, 4, 2, 2 };
+                int[] sx = PassX, sy = PassY, dx = StepX, dy = StepY;
                 int pos = 0;
                 for (int pass = 0; pass < 7; pass++)
                 {
@@ -86,6 +97,8 @@ namespace DoomLoader.Doom
             }
             return rgba;
         }
+
+        private static readonly int[] PassX = { 0, 4, 0, 2, 0, 1, 0 }, PassY = { 0, 0, 4, 0, 2, 0, 1 }, StepX = { 8, 8, 4, 4, 2, 2, 1 }, StepY = { 8, 8, 8, 4, 4, 2, 2 };
 
         private delegate void Pixel(int x, int y, byte[] row, int bitPos);
 

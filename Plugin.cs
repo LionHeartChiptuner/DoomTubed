@@ -20,15 +20,15 @@ namespace DoomLoader
     /// DLH3VR for H3VR2 under RETUBED, on TubeKit. Doom is a sandbox level of its own (Level.cs); Load Map also builds a map
     /// away from whatever scene is up. Weapons / ammo become H3VR2 guns and magazines, monsters are Doom-sprite monsters.
     /// Not ported: powerups, the tablet.
-    /// Controls: desktop F5 load/reload the map, F6 / F7 next / previous map, F8 back to the start, F9 remove the level.
-    /// In the headset: click and hold both thumbsticks for a second = load the map, or the next one once a map is up.
+    /// Controls: desktop F5 load/reload the map, F6 / F7 next / previous map, F10 back to the start, F9 remove the level
+    /// (all but F5 only while a map is up). In the headset, off unless set: both thumbsticks held clicked for a second = next map.
     /// </summary>
     [BepInPlugin(Guid, "DoomTubed", Version)]
     [BepInDependency(TubeKitInfo.Guid, "1.0.0")]
     public partial class Plugin : BaseUnityPlugin
     {
         public const string Guid = "lionheartchip.doomtubed";
-        public const string Version = "1.0.0";
+        public const string Version = "1.0.1";
 
         private ConfigEntry<string> _wadPath, _pwadPath, _mapName, _soundFontPath;
         private ConfigEntry<float> _scale, _originHeight, _originSide, _musicVolume, _autoLoadDelay;
@@ -66,6 +66,7 @@ namespace DoomLoader
         private bool _soundFontFailed;
         private float _autoLoadAt = -1f;
         private float _bothSticksSince = -1f;
+        private ConfigEntry<bool> _stickShortcut;
 
         public static string DataFolder { get { return Path.Combine(Paths.ConfigPath, "DoomTubed"); } }
 
@@ -87,6 +88,7 @@ namespace DoomLoader
             _brightness = Config.Bind("Visuals", "BrightnessBoost", 8, "Colormap steps to brighten sector lighting by (0 = Doom's far-distance darkness, 16+ = nearly fullbright).");
             _requireKeys = Config.Bind("Gameplay", "RequireKeys", true, "Colored-key doors and switches need the matching keycard or skull key, as in Doom (keys are picked up like the other items and shown on the ammo box's status bar). Off: they open for anyone.");
             _musicOn = Config.Bind("Music", "Enabled", true, "Play the map's music (MUS/MIDI from the WAD) through a SoundFont.");
+            _stickShortcut = Config.Bind("General", "ThumbstickShortcut", false, "Hold both thumbsticks clicked in for a second, with a Doom map up, to go to the next map.");
             _soundFontPath = Config.Bind("Music", "SoundFont", "", "General MIDI .sf2 for the music (not distributed with this mod). Empty = the first .sf2 in BepInEx/config/DoomTubed.");
             _musicVolume = Config.Bind("Music", "Volume", 0.5f, new ConfigDescription("Music volume.", new AcceptableValueRange<float>(0f, 1f)));
 
@@ -155,7 +157,7 @@ namespace DoomLoader
 #if !RELEASE
             AddSelfTests();
 #endif
-            Logger.LogInfo("DoomTubed " + Version + " loaded. F5 = load " + _mapName.Value + ", F6/F7 = next/previous map, F8 = back to start, F9 = remove level; in VR hold both thumbstick clicks.");
+            Logger.LogInfo("DoomTubed " + Version + " loaded. F5 = load " + _mapName.Value + ", F6/F7 = next/previous map, F10 = back to start, F9 = remove level.");
         }
 
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
@@ -196,10 +198,13 @@ namespace DoomLoader
             if (kb != null)
             {
                 if (kb.f5Key.wasPressedThisFrame) LoadMap(_mapName.Value);
-                if (kb.f6Key.wasPressedThisFrame) LoadMap(StepMap(+1));
-                if (kb.f7Key.wasPressedThisFrame) LoadMap(StepMap(-1));
-                if (kb.f8Key.wasPressedThisFrame) TeleportToStart();
-                if (kb.f9Key.wasPressedThisFrame) RemoveLevel();
+                if (_level != null)
+                {
+                    if (kb.f6Key.wasPressedThisFrame) LoadMap(StepMap(+1));
+                    else if (kb.f7Key.wasPressedThisFrame) LoadMap(StepMap(-1));
+                    else if (kb.f10Key.wasPressedThisFrame) TeleportToStart(); // not F8: Sprint Bob uses it
+                    else if (kb.f9Key.wasPressedThisFrame) RemoveLevel();
+                }
             }
             CheckStickChord();
 
@@ -213,9 +218,10 @@ namespace DoomLoader
             }
         }
 
-        /// <summary>Both thumbsticks clicked in and held for a second: load the map, or the next one.</summary>
+        /// <summary>Both thumbsticks clicked in and held for a second: the next map. Off by default, and only while a map is up.</summary>
         private void CheckStickChord()
         {
+            if (!_stickShortcut.Value || _level == null) { _bothSticksSince = -1f; return; }
             bool both = false;
             try
             {
@@ -229,7 +235,7 @@ namespace DoomLoader
             if (_bothSticksSince < 0f) { _bothSticksSince = Time.realtimeSinceStartup; return; }
             if (Time.realtimeSinceStartup - _bothSticksSince < 1f) return;
             _bothSticksSince = float.MaxValue; // once per hold
-            LoadMap(_level == null ? _mapName.Value : StepMap(+1));
+            LoadMap(StepMap(+1));
         }
 
         // ------------------------------------------------------------------ WADs
@@ -287,13 +293,13 @@ namespace DoomLoader
                     if (File.Exists(pwad)) wad.AddPwad(pwad);
                     else Logger.LogWarning("PWAD not found, playing the base WAD alone: " + pwad);
                 }
-                _wad = wad;
+                var palette = new DoomPalette(wad);
+                var textures = new DoomTextures(wad);
+                var sprites = new SpriteIndex(wad);
+                _wad = wad; _palette = palette; _textures = textures; _sprites = sprites; // all or nothing
+                DoomSfx.Load(_wad);
             }
             catch (Exception ex) { Logger.LogError("Couldn't read " + WadKey() + ": " + ex.Message); return false; }
-            _palette = new DoomPalette(_wad);
-            _textures = new DoomTextures(_wad);
-            DoomSfx.Load(_wad);
-            _sprites = new SpriteIndex(_wad);
             Logger.LogInfo("Loaded " + string.Join(" + ", _wad.Files.ConvertAll(f => Path.GetFileName(f)).ToArray()) + ": " + _wad.Lumps.Count + " lumps, maps: " + string.Join(" ", _wad.MapNames().ToArray()));
             return true;
         }

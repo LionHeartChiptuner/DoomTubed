@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 
@@ -150,7 +150,29 @@ namespace DoomLoader.Doom
             if (m.Subsectors.Count == 0 || m.Segs.Count == 0)
                 throw new NotSupportedException(mapName + " has no nodes built (SEGS/SSECTORS missing). Run it through a node builder first.");
 
+            m.CheckNodes();
             return m;
+        }
+
+        /// <summary>The nodes must be a tree over real subsectors: one that loops back or never ends would hang the build.</summary>
+        private void CheckNodes()
+        {
+            if (Nodes.Count == 0) return;
+            var seen = new bool[Nodes.Count];
+            var todo = new Stack<KeyValuePair<int, int>>();
+            todo.Push(new KeyValuePair<int, int>(Nodes.Count - 1, 1));
+            while (todo.Count > 0)
+            {
+                var at = todo.Pop();
+                int i = at.Key;
+                bool leaf = (i & Node.SubsectorBit) != 0;
+                if (leaf ? (i & ~Node.SubsectorBit) >= Subsectors.Count : i >= Nodes.Count || seen[i] || at.Value > Limits.NodeDepth)
+                    throw new InvalidOperationException(Name + " has damaged nodes. Run it through a node builder.");
+                if (leaf) continue;
+                seen[i] = true;
+                todo.Push(new KeyValuePair<int, int>(Nodes[i].RightChild, at.Value + 1));
+                todo.Push(new KeyValuePair<int, int>(Nodes[i].LeftChild, at.Value + 1));
+            }
         }
 
         /// <summary>Sector a sidedef index belongs to, or null.</summary>

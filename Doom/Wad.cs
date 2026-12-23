@@ -112,6 +112,7 @@ namespace DoomLoader.Doom
         private string Append(string path, bool maps)
         {
             if (Pk3.IsZip(path)) { AppendPk3(path, maps, true); Files.Add(path); return "PK3"; }
+            if (new FileInfo(path).Length > Limits.File) throw new InvalidOperationException("File is too large (over " + (Limits.File >> 20) + " MB): " + path);
             var data = File.ReadAllBytes(path);
             string id = AppendWad(data, null, path);
             Files.Add(path);
@@ -128,6 +129,7 @@ namespace DoomLoader.Doom
 
             int count = BitConverter.ToInt32(data, 4);
             int dirOffset = BitConverter.ToInt32(data, 8);
+            if (count < 0 || count > Limits.Lumps || dirOffset < 0 || dirOffset + (long)count * 16 > data.Length) throw new InvalidOperationException("Damaged WAD directory: " + path);
             for (int i = 0; i < count; i++)
             {
                 int o = dirOffset + i * 16;
@@ -167,6 +169,7 @@ namespace DoomLoader.Doom
             if (resources) foreach (var e in zip.Entries) _paths[e.Path.ToLowerInvariant()] = new KeyValuePair<Pk3, Pk3.Entry>(zip, e);
             var groups = new Dictionary<string, List<Lump>>();
             var order = new List<string>();
+            long embeddedLeft = Limits.File;
             foreach (var e in zip.Entries)
             {
                 string full = e.Path;
@@ -179,7 +182,7 @@ namespace DoomLoader.Doom
                 bool embedded = ext == ".wad" && (slash < 0 || (dir.Equals("maps", StringComparison.OrdinalIgnoreCase) && full.IndexOf('/', slash + 1) < 0));
                 if (embedded)
                 {
-                    if (!maps) continue;
+                    if (!maps || (embeddedLeft -= e.Size) < 0) continue;
                     try
                     {
                         var data = zip.Read(e);
@@ -321,8 +324,9 @@ namespace DoomLoader.Doom
 
         public byte[] Read(Lump lump)
         {
+            if (lump.Size > Limits.Lump) return new byte[0];
             if (lump.Zip != null) return lump.Zip.Read(lump.Entry);
-            if (lump.Source == null) return new byte[0];
+            if (lump.Source == null || lump.Size <= 0 || lump.Offset < 0 || lump.Offset + (long)lump.Size > lump.Source.Length) return new byte[0];
             var b = new byte[lump.Size];
             Buffer.BlockCopy(lump.Source, lump.Offset, b, 0, lump.Size);
             return b;
@@ -333,6 +337,7 @@ namespace DoomLoader.Doom
         {
             if (lump.Zip != null) return lump.Zip.Peek(lump.Entry, n);
             if (lump.Source == null) return new byte[0];
+            if (lump.Offset < 0 || lump.Size <= 0 || lump.Offset + (long)lump.Size > lump.Source.Length) return new byte[0];
             n = Math.Min(n, lump.Size);
             var b = new byte[n];
             Buffer.BlockCopy(lump.Source, lump.Offset, b, 0, n);

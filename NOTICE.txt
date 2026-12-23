@@ -1,0 +1,25 @@
+DoomTubed
+Copyright (C) 2026 LionHeartChip
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
+License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
+version. It comes with no warranty. The full license is in the LICENSE file.
+
+Source code: https://github.com/LionHeartChiptuner/DoomTubed
+
+Parts of DoomTubed are based on these programs, rewritten in C# and changed in 2026:
+
+GZDoom (https://github.com/ZDoom/gzdoom), GNU General Public License version 3 or later
+  Copyright 1999-2016 Randy Heit
+  Copyright 2002-2016 Christoph Oelckers
+  Copyright 2017-2025 GZDoom Maintainers and Contributors
+  Used for: the built-in actor definitions (Doom/Decorate/Builtins.cs) and the behavior of its DECORATE, DECALDEF,
+  MODELDEF and SNDINFO formats (Doom/Decorate, Doom/Decals.cs, Doom/Models.cs).
+
+Doom source code (https://github.com/id-Software/DOOM), GNU General Public License 2.0
+  Copyright 1993-1996 id Software, Inc.
+  (GZDoom, above, distributes its version of this code under version 3 or later.)
+  Used for: Doom's rules and tables, such as monsters, weapons and items, line and sector specials, animated textures,
+  the status bar and the intermission.
+
+DoomTubed holds no Doom game data. Doom is a trademark of id Software. DoomTubed is not made or endorsed by id Software.

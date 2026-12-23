@@ -23,9 +23,10 @@ namespace DoomLoader.Unity
             if (_wad == null) return null;
             AudioClip clip;
             if (Clips.TryGetValue(lump, out clip)) return clip;
-            var data = _wad.Read(lump);
             int rate = 11025;
-            var pcm = data != null ? DoomSound.Decode(data, out rate) : null;
+            float[] pcm = null;
+            try { var data = _wad.Read(lump); if (data != null) pcm = DoomSound.Decode(data, out rate); }
+            catch (System.Exception) { } // a damaged sound: silent
             if (pcm != null)
             {
                 clip = AudioClip.Create(lump, pcm.Length, 1, rate, false);

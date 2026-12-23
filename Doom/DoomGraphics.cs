@@ -175,9 +175,9 @@ namespace DoomLoader.Doom
             _wad = wad;
 
             var pn = wad.Read("PNAMES");
-            if (pn != null)
+            if (pn != null && pn.Length >= 4)
             {
-                int n = BitConverter.ToInt32(pn, 0);
+                int n = Math.Min(BitConverter.ToInt32(pn, 0), (pn.Length - 4) / 8);
                 for (int i = 0; i < n; i++) _pnames.Add(WadFile.ReadName(pn, 4 + i * 8));
             }
 
@@ -188,12 +188,13 @@ namespace DoomLoader.Doom
             {
                 var tl = wad.Find(texLump);
                 var t = tl == null ? null : wad.Read(tl);
-                if (t == null) continue;
-                int count = BitConverter.ToInt32(t, 0);
+                if (t == null || t.Length < 4) continue;
+                int count = Math.Min(BitConverter.ToInt32(t, 0), (t.Length - 4) / 4);
                 for (int i = 0; i < count; i++)
                 {
                     int off = BitConverter.ToInt32(t, 4 + i * 4);
-                    int patchCount = BitConverter.ToInt16(t, off + 20);
+                    if (off < 0 || off + 22L > t.Length) continue;
+                    int patchCount = Math.Max(0, Math.Min(BitConverter.ToInt16(t, off + 20), (t.Length - off - 22) / 10));
                     int len = 22 + patchCount * 10;
                     var rec = new byte[len];
                     Buffer.BlockCopy(t, off, rec, 0, Math.Min(len, t.Length - off));
@@ -276,7 +277,9 @@ namespace DoomLoader.Doom
         {
             int width = BitConverter.ToInt16(rec, 12);
             int height = BitConverter.ToInt16(rec, 14);
-            int patchCount = BitConverter.ToInt16(rec, 20);
+            int patchCount = Math.Min(BitConverter.ToInt16(rec, 20), (rec.Length - 22) / 10);
+            if (width <= 0 || height <= 0 || (long)width * height > Limits.ImagePixels) return null;
+            long budget = 64L * width * height + (1 << 20); // pixels drawn: patches cover a texture a few times at most
             var img = new IndexedImage(width, height);
             for (int p = 0; p < patchCount; p++)
             {
@@ -287,6 +290,9 @@ namespace DoomLoader.Doom
                 if (pi < 0 || pi >= _pnames.Count) continue;
                 var patch = GetPatch(_pnames[pi]);
                 if (patch == null) continue;
+                long area = Math.Max(0L, Math.Min(width, (long)ox + patch.Width) - Math.Max(0, ox)) * Math.Max(0L, Math.Min(height, (long)oy + patch.Height) - Math.Max(0, oy));
+                if (area == 0) continue;
+                if ((budget -= area) < 0) break;
                 Blit(patch, img, ox, oy);
             }
             for (int i = 0; i < img.Pixels.Length; i++)
@@ -296,14 +302,13 @@ namespace DoomLoader.Doom
 
         private static void Blit(IndexedImage src, IndexedImage dst, int ox, int oy)
         {
-            for (int y = 0; y < src.Height; y++)
+            int x0 = Math.Max(0, -ox), x1 = Math.Min(src.Width, dst.Width - ox), y1 = Math.Min(src.Height, dst.Height - oy);
+            for (int y = Math.Max(0, -oy); y < y1; y++)
             {
                 int dy = oy + y;
-                if (dy < 0 || dy >= dst.Height) continue;
-                for (int x = 0; x < src.Width; x++)
+                for (int x = x0; x < x1; x++)
                 {
                     int dx = ox + x;
-                    if (dx < 0 || dx >= dst.Width) continue;
                     short p = src.Pixels[y * src.Width + x];
                     if (p >= 0) dst.Pixels[dy * dst.Width + dx] = p;
                 }
@@ -333,12 +338,14 @@ namespace DoomLoader.Doom
                 LeftOffset = BitConverter.ToInt16(d, 4),
                 TopOffset = BitConverter.ToInt16(d, 6)
             };
+            long budget = 16L * w * h + (1 << 20); // pixels and posts read: columns may share data, but not without end
             for (int x = 0; x < w; x++)
             {
                 int p = BitConverter.ToInt32(d, 8 + x * 4);
                 int top = -1;
-                while (p >= 0 && p < d.Length && d[p] != 0xFF)
+                while (p >= 0 && p + 1 < d.Length && d[p] != 0xFF)
                 {
+                    if ((budget -= d[p + 1] + 1) < 0) break;
                     int delta = d[p];
                     // DeePsea tall-patch extension: a delta <= previous top is relative.
                     top = delta <= top ? top + delta : delta;

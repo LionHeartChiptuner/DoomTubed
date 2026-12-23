@@ -61,7 +61,7 @@ namespace DoomLoader.Doom
             int count = BitConverter.ToUInt16(t, eocd + 10);
             long dirSize = BitConverter.ToUInt32(t, eocd + 12);
             long dirOff = BitConverter.ToUInt32(t, eocd + 16);
-            if (dirOff + dirSize > len) throw new InvalidOperationException("Damaged zip directory: " + FilePath);
+            if (dirOff + dirSize > len || dirSize > Limits.Lump) throw new InvalidOperationException("Damaged zip directory: " + FilePath);
             var d = ReadAt(dirOff, (int)dirSize);
             int p = 0;
             for (int i = 0; i < count && p + 46 <= d.Length; i++)
@@ -69,14 +69,16 @@ namespace DoomLoader.Doom
                 if (BitConverter.ToUInt32(d, p) != 0x02014b50) break;
                 int flags = BitConverter.ToUInt16(d, p + 8);
                 int method = BitConverter.ToUInt16(d, p + 10);
-                int comp = (int)BitConverter.ToUInt32(d, p + 20);
-                int size = (int)BitConverter.ToUInt32(d, p + 24);
+                long comp = BitConverter.ToUInt32(d, p + 20), size = BitConverter.ToUInt32(d, p + 24);
                 int nl = BitConverter.ToUInt16(d, p + 28), el = BitConverter.ToUInt16(d, p + 30), cl = BitConverter.ToUInt16(d, p + 32);
                 long hdr = BitConverter.ToUInt32(d, p + 42);
+                if (p + 46 + nl > d.Length) break;
                 string name = ((flags & 0x800) != 0 ? Encoding.UTF8 : Encoding.Default).GetString(d, p + 46, nl).Replace('\\', '/');
                 p += 46 + nl + el + cl;
                 if ((flags & 1) != 0 || (method != 0 && method != 8) || name.EndsWith("/")) continue; // encrypted / unsupported / folder
-                Entries.Add(new Entry { Path = name, Method = method, CompSize = comp, Size = size, HeaderOffset = hdr });
+                // Too large, or claiming more than deflate can pack (about 1032 to 1): left out.
+                if (comp > len || size > Limits.Entry || hdr + 30 > len || size > (method == 0 ? comp : comp * 1032 + 1024)) continue;
+                Entries.Add(new Entry { Path = name, Method = method, CompSize = method == 0 ? (int)size : (int)comp, Size = (int)size, HeaderOffset = hdr });
             }
         }
 

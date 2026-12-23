@@ -16,7 +16,46 @@ namespace DoomLoader
             _mod.SelfTest.Suite("main", MainTest, new SelfTestOptions { TimeLimitSeconds = 900 });
             _mod.SelfTest.Suite("shotguns", ShotgunTest, new SelfTestOptions { TimeLimitSeconds = 150 });
             _mod.SelfTest.Suite("keepguns", KeepGunsTest, new SelfTestOptions { TimeLimitSeconds = 120 });
+            _mod.SelfTest.Suite("keys", KeysTest, new SelfTestOptions { TimeLimitSeconds = 60 });
             _mod.SelfTest.Suite("slots", SlotsTest, new SelfTestOptions { TimeLimitSeconds = 120 });
+        }
+
+        /// <summary>The desktop keys: only F5 works without a map, and F8 is left to other mods.</summary>
+        private IEnumerator KeysTest(SelfTestRun run)
+        {
+            run.Stage("keys", 50);
+            System.Func<UnityEngine.InputSystem.Key, IEnumerator> press = k => Press(run, k);
+            yield return press(UnityEngine.InputSystem.Key.F6);
+            yield return press(UnityEngine.InputSystem.Key.F7);
+            run.Check("F6 and F7 do nothing without a map", _level == null);
+            yield return press(UnityEngine.InputSystem.Key.F5);
+            if (!run.Check("F5 loads the map", _level != null)) yield break;
+            string first = _mapName.Value;
+            var start = Rig.Feet;
+            foreach (var k in new[] { UnityEngine.InputSystem.Key.F8, UnityEngine.InputSystem.Key.F10 })
+            {
+                Rig.Teleport(start + Vector3.up * 0.1f + _level.transform.forward * 1.5f, Vector3.forward);
+                yield return run.WaitGame(0.2f);
+                float away = Vector3.Distance(Rig.Feet, start);
+                yield return press(k);
+                float now = Vector3.Distance(Rig.Feet, start);
+                bool back = k == UnityEngine.InputSystem.Key.F10;
+                run.Check(k + (back ? " goes back to the start" : " does nothing"), away > 1f && (back ? now < 0.5f : now > 1f), away.ToString("F2") + " m, then " + now.ToString("F2") + " m");
+            }
+            yield return press(UnityEngine.InputSystem.Key.F6);
+            run.Check("F6 goes to the next map", _level != null && _mapName.Value != first, first + " -> " + _mapName.Value);
+            yield return press(UnityEngine.InputSystem.Key.F9);
+            run.Check("F9 takes the map away", _level == null);
+            run.Check("the thumbstick shortcut is off unless chosen", !(bool)_stickShortcut.DefaultValue);
+        }
+
+        private static IEnumerator Press(SelfTestRun run, UnityEngine.InputSystem.Key key)
+        {
+            var kb = UnityEngine.InputSystem.Keyboard.current ?? UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Keyboard>();
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(kb, new UnityEngine.InputSystem.LowLevel.KeyboardState(key));
+            yield return null; yield return null;
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(kb, new UnityEngine.InputSystem.LowLevel.KeyboardState());
+            yield return run.WaitGame(0.5f);
         }
 
         /// <summary>Guns in the hands and on the body, with and without a magazine in, come along to the next map; loose ones go.</summary>

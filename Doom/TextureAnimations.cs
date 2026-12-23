@@ -79,6 +79,7 @@ namespace DoomLoader.Doom
                 foreach (var d in Builtin) defs.Add(new object[] { d[0], d[1], d[2], 8 });
             }
 
+            long left = 1 << 22; // frames kept in all: a sequence of n is kept n times, once from each start
             foreach (var d in defs)
             {
                 bool isTex = (bool)d[0];
@@ -90,7 +91,7 @@ namespace DoomLoader.Doom
                 var order = isTex ? textures.WallOrder : textures.FlatOrder;
                 int a = isTex ? IndexOf(order, first) : LastIndexOf(order, first);
                 int b = isTex ? IndexOf(order, last) : LastIndexOf(order, last);
-                if (a < 0 || b < 0 || b - a + 1 < 2) continue; // Doom skips missing starts; under two frames is an error there
+                if (a < 0 || b < 0 || b - a + 1 < 2 || (left -= (b - a + 1L) * (b - a + 1L)) < 0) continue; // Doom skips missing starts; under two frames is an error there
 
                 var frames = new List<string>();
                 for (int i = a; i <= b; i++) frames.Add(order[i]);

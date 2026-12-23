@@ -12,7 +12,8 @@ namespace DoomLoader.Doom
             if (d == null || d.Length < 8 || (d[0] | (d[1] << 8)) != 3) return null;
             sampleRate = d[2] | (d[3] << 8);
             int count = BitConverter.ToInt32(d, 4);
-            int start = 8, end = Math.Min(d.Length, 8 + count);
+            int start = 8, end = (int)Math.Max(0, Math.Min(d.Length, 8L + count));
+            if (sampleRate < 1000) return null;
             // DMX pads 16 bytes on each side of the real samples.
             if (count > 32) { start += 16; end -= 16; }
             if (end <= start) return null;
@@ -32,6 +33,7 @@ namespace DoomLoader.Doom
                 int len = BitConverter.ToInt32(d, p + 4);
                 int c = p + 8;
                 if (len < 0) return null;
+                len = Math.Min(len, d.Length - c);
                 if (id == "fmt " && c + 16 <= d.Length)
                 {
                     fmt = BitConverter.ToUInt16(d, c); channels = BitConverter.ToUInt16(d, c + 2);
@@ -40,7 +42,7 @@ namespace DoomLoader.Doom
                 }
                 else if (id == "data")
                 {
-                    if (channels <= 0 || (fmt != 1 && fmt != 3) || sampleRate <= 0) return null;
+                    if (channels <= 0 || (fmt != 1 && fmt != 3) || sampleRate < 1000 || sampleRate > 192000) return null;
                     int bytes = bits / 8;
                     if (bytes < 1 || bytes > 4 || (fmt == 3 && bits != 32)) return null;
                     int end = Math.Min(d.Length, c + len);

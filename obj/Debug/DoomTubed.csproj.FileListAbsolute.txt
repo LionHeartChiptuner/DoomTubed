@@ -1,0 +1,8 @@
+D:\Hot-Dogs-Horseshoes-And-Hand-Grenades-AnkerGames\H3VR\DoomTubed-repo\bin\Debug\DoomTubed.deps.json
+D:\Hot-Dogs-Horseshoes-And-Hand-Grenades-AnkerGames\H3VR\DoomTubed-repo\bin\Debug\DoomTubed.dll
+D:\Hot-Dogs-Horseshoes-And-Hand-Grenades-AnkerGames\H3VR\DoomTubed-repo\bin\Debug\DoomTubed.pdb
+D:\Hot-Dogs-Horseshoes-And-Hand-Grenades-AnkerGames\H3VR\DoomTubed-repo\obj\Debug\DoomTubed.csproj.AssemblyReference.cache
+D:\Hot-Dogs-Horseshoes-And-Hand-Grenades-AnkerGames\H3VR\DoomTubed-repo\obj\Debug\DoomTubed.GeneratedMSBuildEditorConfig.editorconfig
+D:\Hot-Dogs-Horseshoes-And-Hand-Grenades-AnkerGames\H3VR\DoomTubed-repo\obj\Debug\DoomTubed.csproj.CoreCompileInputs.cache
+D:\Hot-Dogs-Horseshoes-And-Hand-Grenades-AnkerGames\H3VR\DoomTubed-repo\obj\Debug\DoomTubed.dll
+D:\Hot-Dogs-Horseshoes-And-Hand-Grenades-AnkerGames\H3VR\DoomTubed-repo\obj\Debug\DoomTubed.pdb

@@ -1,0 +1,66 @@
+{
+  "format": 1,
+  "restore": {
+    "D:\\Hot-Dogs-Horseshoes-And-Hand-Grenades-AnkerGames\\H3VR\\DoomTubed-repo\\DoomTubed.csproj": {}
+  },
+  "projects": {
+    "D:\\Hot-Dogs-Horseshoes-And-Hand-Grenades-AnkerGames\\H3VR\\DoomTubed-repo\\DoomTubed.csproj": {
+      "version": "1.0.0",
+      "restore": {
+        "projectUniqueName": "D:\\Hot-Dogs-Horseshoes-And-Hand-Grenades-AnkerGames\\H3VR\\DoomTubed-repo\\DoomTubed.csproj",
+        "projectName": "DoomTubed",
+        "projectPath": "D:\\Hot-Dogs-Horseshoes-And-Hand-Grenades-AnkerGames\\H3VR\\DoomTubed-repo\\DoomTubed.csproj",
+        "packagesPath": "C:\\Users\\hersh\\.nuget\\packages\\",
+        "outputPath": "D:\\Hot-Dogs-Horseshoes-And-Hand-Grenades-AnkerGames\\H3VR\\DoomTubed-repo\\obj\\",
+        "projectStyle": "PackageReference",
+        "configFilePaths": [
+          "C:\\Users\\hersh\\AppData\\Roaming\\NuGet\\NuGet.Config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
+        ],
+        "originalTargetFrameworks": [
+          "netstandard2.1"
+        ],
+        "sources": {
+          "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
+          "https://api.nuget.org/v3/index.json": {}
+        },
+        "frameworks": {
+          "netstandard2.1": {
+            "framework": "netstandard2.1",
+            "targetAlias": "netstandard2.1",
+            "projectReferences": {}
+          }
+        },
+        "warningProperties": {
+          "warnAsError": [
+            "NU1605"
+          ]
+        },
+        "restoreAuditProperties": {
+          "enableAudit": "true",
+          "auditLevel": "low",
+          "auditMode": "direct"
+        },
+        "SdkAnalysisLevel": "10.0.400"
+      },
+      "frameworks": {
+        "netstandard2.1": {
+          "framework": "netstandard2.1",
+          "targetAlias": "netstandard2.1",
+          "imports": [
+            "net461",
+            "net462",
+            "net47",
+            "net471",
+            "net472",
+            "net48",
+            "net481"
+          ],
+          "assetTargetFallback": true,
+          "warn": true,
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.401\\RuntimeIdentifierGraph.json"
+        }
+      }
+    }
+  }
+}

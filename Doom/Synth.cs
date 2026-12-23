@@ -123,12 +123,16 @@ namespace DoomLoader.Doom
             var preset = _sf.FindPreset(c.Bank, c.Program);
             if (preset == null) return;
 
+            int left = Limits.ZonesPerNote, voices = MaxVoices;
             foreach (var pz in preset.Zones)
             {
+                if (left-- <= 0) return;
                 if (!pz.Matches(key, vel)) continue;
                 foreach (var iz in pz.Instrument.Zones)
                 {
+                    if (left-- <= 0) return;
                     if (!iz.Matches(key, vel)) continue;
+                    if (voices-- <= 0) return;
                     var g = new int[Gen.Count];
                     for (int i = 0; i < Gen.Count; i++)
                         g[i] = iz.Gens[i] + (Gen.InstrumentOnly(i) || i == Gen.KeyRange || i == Gen.VelRange ? 0 : pz.Gens[i]);
@@ -243,6 +247,7 @@ namespace DoomLoader.Doom
                 if (!v.Active) continue;
                 var c = _ch[v.Channel];
                 double step = v.BaseStep * Math.Pow(2, (v.PitchCents + c.BendSemis * 100f) / 1200.0);
+                if (!(step >= 0)) step = 0; else if (step > 4096) step = 4096; // no real note is that high
                 float chanGain = c.Volume * c.Volume * c.Expression * c.Expression;
                 float pan = Math.Max(-1f, Math.Min(1f, v.PanPos + c.Pan));
                 double ang = (pan + 1) * Math.PI / 4;
@@ -299,7 +304,7 @@ namespace DoomLoader.Doom
                     v.Pos += step;
                     if (looping)
                     {
-                        while (v.Pos >= v.LoopEnd) v.Pos -= v.LoopEnd - v.LoopStart;
+                        if (v.Pos >= v.LoopEnd) v.Pos = v.LoopStart + (v.Pos - v.LoopStart) % (v.LoopEnd - v.LoopStart);
                     }
                     else if (v.Pos >= v.End - 1) { v.Active = false; break; }
                 }
@@ -309,7 +314,7 @@ namespace DoomLoader.Doom
             for (int i = o0, e = o0 + frames * 2; i < e; i++)
             {
                 float x = buf[i];
-                if (x > 1f) buf[i] = 1f; else if (x < -1f) buf[i] = -1f;
+                if (x > 1f) buf[i] = 1f; else if (x < -1f) buf[i] = -1f; else if (float.IsNaN(x)) buf[i] = 0f;
             }
         }
     }
@@ -339,18 +344,22 @@ namespace DoomLoader.Doom
         /// <summary>Renders interleaved stereo; returns false once a non-looping song has ended.</summary>
         public bool Render(float[] buf, int frames)
         {
-            int done = 0;
+            int done = 0, budget = Limits.EventsPerBuffer;
             while (done < frames)
             {
                 if (_song == null) { _synth.Render(buf, done, frames - done); return false; }
 
                 // Dispatch every event due at the current sample.
-                while (_next < _song.Events.Count && (long)(_song.Events[_next].Time * _rate) <= _samplePos)
+                while (budget > 0 && _next < _song.Events.Count && (long)(_song.Events[_next].Time * _rate) <= _samplePos)
+                {
+                    budget--;
                     _synth.Process(_song.Events[_next++]);
+                }
+                if (budget <= 0) { _synth.Render(buf, done, frames - done); _samplePos += frames - done; return true; } // the rest next time
 
                 if (_next >= _song.Events.Count && _samplePos >= (long)(_song.Length * _rate))
                 {
-                    if (!Loop) { _song = null; continue; }
+                    if (!Loop || _samplePos <= 0) { _song = null; continue; } // (nothing to loop)
                     _synth.Reset(); _next = 0; _samplePos = 0;
                     continue;
                 }
