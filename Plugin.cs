@@ -28,7 +28,7 @@ namespace DoomLoader
     public partial class Plugin : BaseUnityPlugin
     {
         public const string Guid = "lionheartchip.doomtubed";
-        public const string Version = "1.0.1";
+        public const string Version = "1.0.0";
 
         private ConfigEntry<string> _wadPath, _pwadPath, _mapName, _soundFontPath;
         private ConfigEntry<float> _scale, _originHeight, _originSide, _musicVolume, _autoLoadDelay;
