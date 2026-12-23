@@ -1,0 +1,83 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    DoomTubed: DLH3VR for H3VR2 running under RETUBED (the PC recompile of the Quest game): a BepInEx 5 plugin.
+    RETUBED's player is Unity 6000.3 on Mono with the .NET Standard 2.1 profile, so this targets netstandard2.1
+    and compiles against the game's own rebuilt DLLs in RETUBED's game folder (Footlong*.dll, UnityEngine.*Module.dll).
+    Doom\ is the Unity-free Doom core. Needs RETUBED with mods turned on and TubeKit installed; build with
+      dotnet build -c Release -p:RetubedDir=C:\path\to\RETUBED\      (or set the RETUBED_DIR environment variable)
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>DoomTubed</AssemblyName>
+    <RootNamespace>DoomLoader</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <DebugType>portable</DebugType>
+    <!-- Players' builds don't carry this PC's folder names. -->
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+    <NoStdLib>true</NoStdLib>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+
+    <RetubedDir Condition="'$(RetubedDir)' == ''">$(RETUBED_DIR)</RetubedDir>
+    <RetubedRoot>$(RetubedDir.TrimEnd('\/'))\</RetubedRoot>
+    <Managed>$(RetubedRoot)recompdata\game\RETUBED_Data\Managed\</Managed>
+    <!-- RETUBED unpacks BepInEx 5.4.23.6 here when "Mods (BepInEx)" is turned on in its Options. -->
+    <RetubedPlugins>$(RetubedRoot)recompdata\mods\BepInEx\plugins\</RetubedPlugins>
+    <BepInExCore>$(RetubedRoot)recompdata\mods\BepInEx\core\</BepInExCore>
+    <!-- TubeKit (github.com/TimBuckrue/TubeKit), installed as a mod: the plugin needs it at run time too. -->
+    <TubeKitDll Condition="'$(TubeKitDll)' == ''">$(RetubedPlugins)H3VR2-TubeKit\TubeKit.dll</TubeKitDll>
+    <DefineConstants Condition="'$(Configuration)' == 'Release'">$(DefineConstants);RELEASE</DefineConstants>
+    <DeployDir>$(RetubedPlugins)DoomTubed\</DeployDir>
+  </PropertyGroup>
+
+  <Target Name="NeedRetubed" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(Managed)Footlong.dll')">
+    <Error Text="RETUBED was not found: pass -p:RetubedDir=C:\path\to\RETUBED\ or set RETUBED_DIR." />
+  </Target>
+
+  <!-- The desktop self-test (tubekit.py test) is for Debug builds only. -->
+  <ItemGroup Condition="'$(Configuration)' == 'Release'">
+    <Compile Remove="SelfTest*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="TubeKit"><HintPath>$(TubeKitDll)</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.Entities"><HintPath>$(Managed)Unity.Entities.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="netstandard"><HintPath>$(Managed)netstandard.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="mscorlib"><HintPath>$(Managed)mscorlib.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="System"><HintPath>$(Managed)System.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="System.Core"><HintPath>$(Managed)System.Core.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine"><HintPath>$(Managed)UnityEngine.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(Managed)UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.PhysicsModule"><HintPath>$(Managed)UnityEngine.PhysicsModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.AudioModule"><HintPath>$(Managed)UnityEngine.AudioModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.AIModule"><HintPath>$(Managed)UnityEngine.AIModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(Managed)UnityEngine.ImageConversionModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.InputSystem"><HintPath>$(Managed)Unity.InputSystem.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.Collections"><HintPath>$(Managed)Unity.Collections.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(Managed)UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UI"><HintPath>$(Managed)UnityEngine.UI.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UIModule"><HintPath>$(Managed)UnityEngine.UIModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.TextMeshPro"><HintPath>$(Managed)Unity.TextMeshPro.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Footlong"><HintPath>$(Managed)Footlong.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Footlong.Damage"><HintPath>$(Managed)Footlong.Damage.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Footlong.Ballistics"><HintPath>$(Managed)Footlong.Ballistics.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Footlong.Content.System"><HintPath>$(Managed)Footlong.Content.System.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Footlong.Content.Definitions"><HintPath>$(Managed)Footlong.Content.Definitions.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="BepInEx"><HintPath>$(BepInExCore)BepInEx.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony"><HintPath>$(BepInExCore)0Harmony.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <!-- Deploys only Release builds, and only when RETUBED's mods folder exists (mods turned on once in RETUBED's Options). -->
+  <Target Name="Deploy" AfterTargets="Build" Condition="'$(Configuration)' == 'Release' And Exists('$(RetubedPlugins)')">
+    <MakeDir Directories="$(DeployDir)" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(DeployDir)" />
+    <Message Importance="high" Text="Deployed $(TargetFileName) -> $(DeployDir)" />
+  </Target>
+  <Target Name="NoDeploy" AfterTargets="Build" Condition="!Exists('$(RetubedPlugins)')">
+    <Message Importance="high" Text="Not deployed: $(RetubedPlugins) doesn't exist (turn on Mods (BepInEx) in RETUBED's Options once)." />
+  </Target>
+
+</Project>
